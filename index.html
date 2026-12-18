@@ -71,6 +71,9 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
 .pad button.on{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.35);filter:brightness(1.25)}
 .pad .buddy{position:absolute;inset:0;border-radius:15px;background:rgba(10,30,20,.78);color:#fff;display:none;align-items:center;justify-content:center;font-weight:700;text-align:center}
 .pad.isbuddy .buddy{display:flex}
+.pad{max-width:620px;width:100%;justify-self:center}.pad.gone{display:none}.pad .hd .av{width:24px;height:24px;border-radius:50%;object-fit:cover;border:2px solid #fff}
+.rc.off{opacity:.5}.rc .av{width:2.6em;height:2.6em;border-radius:50%;object-fit:cover;border:.12em solid var(--c);background:#fff;vertical-align:middle}
+.rc .ph{display:flex;gap:.3em;justify-content:center;margin:.25em 0}.rc .ph button{border-radius:2em;padding:.1em .7em;font-size:.85em;font-weight:700;background:#fff;color:#3b2a1a}
 @media (max-width:700px){.rc{width:8.5em}.card h1{font-size:2.2em}}
 </style>
 </head>
@@ -79,14 +82,14 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
  <div id="stage">
   <canvas id="cv"></canvas>
   <div id="hud"><span class="pill" id="hStars">⭐ 0</span><span class="pill" id="hPups">🐶 0/0</span><span class="pill" id="hTeam">🤝 0</span><span class="pill" id="hBrave">💪 0</span></div>
-  <div id="tools"><button class="help" id="bHelp" aria-label="Call Mom and Dad">🆘<span>Mom &amp; Dad</span></button><button class="ib" id="bPause" aria-label="Pause">⏸</button><button class="ib" id="bMute" aria-label="Sound">🔊</button></div>
+  <div id="tools"><button class="help" id="bHelp" aria-label="Call Mom and Dad">🆘<span>Mom &amp; Dad</span></button><button class="ib" id="bPause" aria-label="Pause">⏸</button><button class="ib" id="bMusic" aria-label="Music">🎵</button><button class="ib" id="bMute" aria-label="Sound">🔊</button></div>
   <div id="toast"><b id="tEm">🐯</b><span id="tTx"></span></div>
 
   <div class="ov show" id="title"><div class="card">
     <h1>🌴 Jungle Buddies</h1>
     <p class="sub">V, G &amp; B’s Big Forest Adventure</p>
     <div id="roster"></div>
-    <p class="small">Each friend can be played by a kid or by the computer. On an iPad, use the big buttons under the game. On a computer, use the keys shown.</p>
+    <p class="small">Tap a friend’s button to switch between kid, computer buddy, or not in the game. Add a 📷 photo for each kid. Use the big buttons on an iPad, the keys on a computer, or a game controller (press any button to join).</p>
     <div class="row"><button class="cta" id="bStart">▶ Start adventure</button><button class="cta2" id="bLevels">🗺️ Pick a level</button></div>
   </div></div>
 
@@ -123,8 +126,12 @@ const CH=[
  {id:'G',animal:'pig',emoji:'🐷',color:'#ff5fa2',w:38,h:46,speed:220,jump:680,air:1,cut:1,tag:62,keys:['ArrowLeft','ArrowRight','ArrowUp'],hint:'← → ↑',role:'Double jump! Tap jump twice.'},
  {id:'B',animal:'bunny',emoji:'🐰',color:'#3d9bff',w:30,h:34,speed:205,jump:770,float:1,tag:68,keys:['KeyJ','KeyL','KeyI'],hint:'J · L · I',role:'Tiny and floaty. Fits in tunnels!'}
 ];
-const setup=CH.map(c=>({name:c.id,ai:false}));
+const setup=CH.map(c=>({name:c.id,ai:false,off:false,avatar:null}));const gpOf={},gpSt={};
 try{const s=JSON.parse(localStorage.getItem('jb_names')||'null');if(s)s.forEach((n,i)=>{if(n&&setup[i])setup[i].name=String(n).slice(0,8)})}catch(e){}
+const AVIMG=[null,null,null];
+function loadAv(i,url){setup[i].avatar=url||null;AVIMG[i]=null;if(url){const im=new Image();im.onload=()=>{AVIMG[i]=im};im.src=url}}
+try{const a=JSON.parse(localStorage.getItem('jb_avatars')||'null');if(a)a.forEach((u,i)=>{if(u&&setup[i])loadAv(i,u)})}catch(e){}
+try{const r=JSON.parse(localStorage.getItem('jb_roles')||'null');if(r)r.forEach((v,i)=>{if(setup[i]){setup[i].off=v==='off';setup[i].ai=v==='ai'}});if(!setup.some(s=>!s.off&&!s.ai))setup.forEach(s=>{s.off=false;s.ai=false})}catch(e){}
 const N=i=>setup[i].name||CH[i].id;
 const INP=CH.map(()=>({l:0,r:0,j:0,je:0}));
 const SLANG=['67!','HUZZ!','W!','NO CAP!','LET HIM COOK!','SHEESH!','BIG W!','RIZZ!','LOCKED IN!','SIX SEVEN!'];
@@ -133,7 +140,14 @@ const P={dad:{e:'🐯',n:'Dad Tiger'},mom:{e:'🐲',n:'Mom Dragon'}};
 
 /* ---------------- audio ---------------- */
 let AC=null,muted=false;
-function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+let musicOff=false,mNext=0,mStep=0,mOn=false;
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();if(AC&&!mOn)startMusic();return AC}
+const MN=[659.25,783.99,880,783.99,659.25,587.33,523.25,587.33,659.25,783.99,880,783.99,659.25,587.33,783.99,659.25,880,880,783.99,659.25,587.33,659.25,783.99,659.25,587.33,523.25,587.33,659.25,587.33,523.25,523.25,0];
+const MB=[130.81,130.81,98,98,110,110,87.31,98];
+function mTone(f,t,d,type,v){const a=AC,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+.05)}
+function startMusic(){mOn=true;setInterval(musicTick,120)}
+function musicTick(){const a=AC;if(!a||a.state!=='running')return;if(muted||musicOff){mNext=0;return}if(mNext<a.currentTime)mNext=a.currentTime+.05;
+ while(mNext<a.currentTime+.4){const s=mStep%32,f=MN[s];if(f)mTone(f,mNext,.2,'triangle',.05);if(s%4===0)mTone(MB[(s/4)|0],mNext,.45,'sine',.07);mNext+=.24;mStep++}}
 function tone(f,d=.12,type='sine',v=.1,to=0,delay=0){if(muted)return;const a=ac();if(!a)return;const t=a.currentTime+delay;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+.03)}
 const NOTES=[261.63,261.63,392,392,440,440,392,349.23,349.23,329.63];
 const sfx={jump:()=>tone(380,.14,'square',.04,640),dj:()=>tone(560,.12,'square',.04,900),star:()=>{tone(988,.08,'triangle',.09);tone(1319,.14,'triangle',.09,0,.07)},boing:()=>tone(180,.3,'sine',.16,520),pop:()=>tone(700,.1,'sine',.1,200),bub:()=>tone(500,.25,'sine',.09,150),stomp:()=>tone(220,.1,'square',.07,110),smash:()=>tone(130,.22,'sawtooth',.09,50),win:()=>[523,659,784,1046,1318].forEach((f,i)=>tone(f,.28,'triangle',.11,0,i*.13)),roar:()=>tone(95,.7,'sawtooth',.16,45),letter:n=>tone(NOTES[n%NOTES.length],.4,'triangle',.15),help:()=>{tone(660,.1,'sine',.09);tone(880,.15,'sine',.09,0,.1)},plate:()=>tone(300,.12,'square',.05,420),egg:()=>{tone(700,.1,'triangle',.09);tone(1000,.12,'triangle',.09,0,.08)},hurt:()=>tone(260,.15,'sawtooth',.05,120)};
@@ -280,8 +294,8 @@ const LEVELS=[
  {name:'Sunny Playground',emoji:'🛝',build:build1,intro:()=>[['dad','Welcome to Sunny Playground, '+N(0)+', '+N(1)+' and '+N(2)+'! Today we explore the whole forest together.'],['mom','Stick together and look after each other. '+N(0)+' is strong, '+N(1)+' can double-jump, and '+N(2)+' is tiny and floaty!'],['dad','If something looks too big and scary, remember: big things are just lots of small hops. Try, try again!'],['mom','And if you ever get stuck, tap the red 🆘 button. Dad and I will fly in to help. Asking for help is brave!']]},
  {name:'Trampoline Park',emoji:'🤸',build:build2,intro:()=>[['dad','Trampoline Park! Land on a trampoline and BOING! Hold JUMP when you land to bounce even higher.'],['mom','See the giant 6-7 trampoline? It sends you way up to a cloud full of sparkly stars. Six, seven!'],['dad','Falling is just part of bouncing. Get back up and try again!']]},
  {name:'Splash Waterslide',emoji:'💦',build:build3,intro:()=>[['mom','Splash Waterslide! The slides carry you to the right. Jump off at the end to reach the next one.'],['dad','If a friend falls in the water, they float up in a bubble. Jump into the bubble to pop your friend free!']]},
- {name:'ABC Song Grove',emoji:'🔤',build:build4,intro:()=>[['mom','ABC Song Grove! Collect the letters A to J. Every letter sings a note of the ABC song.'],['dad','Look: a wall with a tiny bunny door. Only '+N(2)+' is small enough to fit! Step on the button on the other side and stay there.'],['mom','Then '+N(0)+' and '+N(1)+' can walk right through the gate. Little friends do big jobs!']]},
- {name:'Blocky Obby World',emoji:'🧱',build:build5,intro:()=>[['dad','Blocky Obby World! Hop from block to block. The lava is hot, so stay on the blocks!'],['mom','A giant rock wall is coming. It looks huge, but '+N(0)+' is strong enough to smash through. Run right into it!'],['dad','Pup Patrol needs you too: a puppy is stuck on top of the tower. Can you find the stairs?']]},
+ {name:'ABC Song Grove',emoji:'🔤',build:build4,intro:()=>setup[2].off?[['mom','ABC Song Grove! Collect the letters A to J. Every letter sings a note of the ABC song.'],['dad','The tiny bunny door will open by itself today. Keep going together!']]:[['mom','ABC Song Grove! Collect the letters A to J. Every letter sings a note of the ABC song.'],['dad','Look: a wall with a tiny bunny door. Only '+N(2)+' is small enough to fit! Step on the button on the other side and stay there.'],['mom','Then '+N(0)+' and '+N(1)+' can walk right through the gate. Little friends do big jobs!']]},
+ {name:'Blocky Obby World',emoji:'🧱',build:build5,intro:()=>setup[0].off?[['dad','Blocky Obby World! Hop from block to block. The lava is hot, so stay on the blocks!'],['mom','Today any friend can smash the giant rock wall. Run right into it! And a puppy needs rescuing at the top of the tower.']]:[['dad','Blocky Obby World! Hop from block to block. The lava is hot, so stay on the blocks!'],['mom','A giant rock wall is coming. It looks huge, but '+N(0)+' is strong enough to smash through. Run right into it!'],['dad','Pup Patrol needs you too: a puppy is stuck on top of the tower. Can you find the stairs?']]},
  {name:'Bus Stop & Big Grump',emoji:'🚌',build:build6,intro:()=>[['mom','Last stop: the Bus Stop! Hop on the Baby Buses to cross the big gap, and bump the surprise eggs from below.'],['dad','At the end lives Big Grump. He looks giant, but he is only grumpy. Jump on his head three times to cheer him up.'],['mom','Big things get smaller when friends face them together. We believe in you!']]}
 ];
 
@@ -302,8 +316,8 @@ try{best=JSON.parse(localStorage.getItem('jb_best')||'{}')||{}}catch(e){}
 const solidAtCache={};
 function resetStats(){S={stars:0,pups:0,team:0,brave:0,tries:0,letters:0,helped:0,rescues:0};hint=[0,0];helpCd={dad:0,mom:0}}
 
-function mkPlayers(){return CH.map((c,k)=>({idx:k,c,isPlayer:true,ai:setup[k].ai,x:(LV.spawn.c*T)+k*50,y:LV.spawn.row*T-c.h,w:c.w,h:c.h,vx:0,vy:0,face:1,on:true,coy:0,buf:0,air:0,stand:null,state:'ok',bt:0,bx:0,by:0,inv:0,stun:0,carry:0,onConv:false,anim:Math.random()*5,dx:0,dy:0,credit:0,cutOK:false,input:INP[k],cur:INP[k],smash:!!c.smash}))}
-function startLevel(i,showIntro=true){li=i;LV=LEVELS[i].build();LV.bt=0;LV.done=0;resetStats();players=mkPlayers();cp={x:LV.spawn.c*T+50,y:LV.spawn.row*T};cam.x=0;cam.sh=0;parts=[];pops=[];fx={};
+function mkPlayers(){return CH.map((c,k)=>({idx:k,c,isPlayer:true,ai:setup[k].ai,x:(LV.spawn.c*T)+k*50,y:LV.spawn.row*T-c.h,w:c.w,h:c.h,vx:0,vy:0,face:1,on:true,coy:0,buf:0,air:0,stand:null,state:'ok',bt:0,bx:0,by:0,inv:0,stun:0,carry:0,onConv:false,anim:Math.random()*5,dx:0,dy:0,credit:0,cutOK:false,input:INP[k],cur:INP[k],smash:!!c.smash})).filter(p=>!setup[p.idx].off)}
+function startLevel(i,showIntro=true){li=i;LV=LEVELS[i].build();LV.bt=0;LV.done=0;resetStats();players=mkPlayers();LV.noBunny=!players.some(p=>p.c.animal==='bunny');LV.anySmash=!players.some(p=>p.smash);cp={x:LV.spawn.c*T+50,y:LV.spawn.row*T};cam.x=0;cam.sh=0;parts=[];pops=[];fx={};
  hideAll();refreshPads();
  if(showIntro)dialog(LEVELS[i].intro(),()=>{LV.bt=0});else mode='play'}
 function hideAll(){['title','lvls','dlg','help','pause','win'].forEach(id=>$(id).classList.remove('show'))}
@@ -316,7 +330,7 @@ function breakRock(c,r){if(LV.grid[r][c]!=='R')return;LV.grid[r][c]=' ';burst(c*
 function moveX(e,dx){if(!dx)return;e.x+=dx;
  const c0=Math.floor(e.x/T),c1=Math.floor((e.x+e.w-.01)/T),r0=Math.floor(e.y/T),r1=Math.floor((e.y+e.h-.01)/T);
  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){const ch=tileAt(c,r);if(!SOLID[ch])continue;
-  if(ch==='R'&&e.smash&&Math.abs(e.vx)>60){breakRock(c,r);continue}
+  if(ch==='R'&&(e.smash||(LV.anySmash&&e.isPlayer))&&Math.abs(e.vx)>60){breakRock(c,r);continue}
   if(dx>0)e.x=c*T-e.w;else e.x=(c+1)*T;e.vx=0}
  for(const s of solidObjs()){if(ov(e,s)){if(dx>0)e.x=s.x-e.w;else e.x=s.x+s.w;e.vx=0}}}
 function land(e,ch){e.on=true;
@@ -405,7 +419,7 @@ function updEnemies(dt){for(const e of LV.enemies){if(e.dead)continue;e.t+=dt;
 function updWorld(dt){
  for(const m of LV.movers)updMover(m,dt);
  for(const pl of LV.plates){const was=pl.on;pl.on=players.some(p=>p.state==='ok'&&ov(p,pl));if(pl.on&&!was){sfx.plate();if(!pl.counted){pl.counted=true;S.team++;pop(pl.x+18,pl.y-40,'Teamwork! 🤝','#fff',22)}}}
- for(const g of LV.gates){g.force=Math.max(0,g.force-dt);const pl=LV.plates.find(q=>q.link===g.link);let want=g.force>0||(g.link==='boss'?!!(LV.boss&&LV.boss.beaten):!!(pl&&pl.on));
+ for(const g of LV.gates){g.force=Math.max(0,g.force-dt);const pl=LV.plates.find(q=>q.link===g.link);let want=g.force>0||(g.link==='1'&&LV.noBunny)||(g.link==='boss'?!!(LV.boss&&LV.boss.beaten):!!(pl&&pl.on));
   if(!want&&g.open&&players.some(p=>p.state==='ok'&&ov(p,g)))want=true;g.open=want;g.anim+=((g.open?1:0)-g.anim)*Math.min(1,dt*8)}
  for(const e of LV.eggs)e.bump=Math.max(0,e.bump-dt);
  for(const p of players)updPlayer(p,dt);
@@ -510,7 +524,7 @@ function drawPlayer(p){
  ctx.translate(0,bob);ctx.scale(p.face*(2-sq),sq);
  drawAnimal(c.animal,p.anim,mv);ctx.restore();
  ctx.save();ctx.font=`700 13px ${FONT}`;const nm=N(p.idx),tw=ctx.measureText(nm).width+14;
- rr(cx-tw/2,fy-c.tag-9,tw,18,9,c.color);txt(nm,cx,fy-c.tag,13,'#fff','center',null);
+ const im=AVIMG[p.idx];if(im){const x0=cx-(tw+30)/2;rr(x0+28,fy-c.tag-9,tw,18,9,c.color);txt(nm,x0+28+tw/2,fy-c.tag,13,'#fff','center',null);ctx.save();ctx.beginPath();ctx.arc(x0+14,fy-c.tag,14,0,7);ctx.clip();ctx.drawImage(im,x0,fy-c.tag-14,28,28);ctx.restore();ctx.strokeStyle=c.color;ctx.lineWidth=3;ctx.beginPath();ctx.arc(x0+14,fy-c.tag,14,0,7);ctx.stroke()}else{rr(cx-tw/2,fy-c.tag-9,tw,18,9,c.color);txt(nm,cx,fy-c.tag,13,'#fff','center',null)}
  ctx.fillStyle=c.color;ctx.beginPath();ctx.moveTo(cx-4,fy-c.tag+8);ctx.lineTo(cx+4,fy-c.tag+8);ctx.lineTo(cx,fy-c.tag+14);ctx.fill();ctx.restore()}
 function drawBubble(p){const x=p.bx,y=p.by+Math.sin(time*3+p.idx)*4;
  ctx.save();ctx.translate(x,y);ctx.fillStyle='rgba(180,230,255,.45)';ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,30,0,7);ctx.fill();ctx.stroke();
@@ -638,27 +652,34 @@ function showWin(){mode='win';const last=li===LEVELS.length-1;
  if(S.helped>0)m+=' You also asked Mom and Dad for help when it got big. That is smart AND brave.';
  if(last)m+=' Now it is picnic time with the whole family! 🧺';
  $('wMsg').textContent=m;$('wNext').style.display=last?'none':'';$('win').classList.add('show')}
+function saveRoles(){try{localStorage.setItem('jb_roles',JSON.stringify(setup.map(s=>s.off?'off':s.ai?'ai':'play')))}catch(e){}}
+function saveAv(){try{localStorage.setItem('jb_avatars',JSON.stringify(setup.map(s=>s.avatar||null)))}catch(e){}}
+function roleText(i){return setup[i].off?'🚫 Not in game':setup[i].ai?'🤖 Buddy (computer)':'🎮 Kid plays'}
 function buildRoster(){const r=$('roster');r.innerHTML='';
  CH.forEach((c,i)=>{const d=document.createElement('div');d.className='rc';d.style.setProperty('--c',c.color);
-  d.innerHTML=`<div class="em">${c.emoji}</div><input maxlength="8" value="${setup[i].name}" aria-label="Name for ${c.animal}"><div class="role">${c.role}</div><button class="tg"></button><div class="ks">Keys: ${c.hint}</div>`;
-  const inp=d.querySelector('input'),tg=d.querySelector('.tg');
-  const upd=()=>{tg.textContent=setup[i].ai?'🤖 Buddy (computer)':'🎮 Kid plays'};upd();
+  d.innerHTML=`<div class="em">${setup[i].avatar?`<img class="av" src="${setup[i].avatar}" alt="">`:c.emoji}</div><input maxlength="8" value="${setup[i].name}" aria-label="Name for ${c.animal}"><div class="ph"><button class="up">📷 Photo</button>${setup[i].avatar?'<button class="rm" aria-label="Remove photo">✕</button>':''}</div><div class="role">${c.role}</div><button class="tg"></button><div class="ks">Keys: ${c.hint}</div><input type="file" accept="image/*" hidden>`;
+  const inp=d.querySelector('input'),tg=d.querySelector('.tg'),file=d.querySelector('input[type=file]');
+  const upd=()=>{tg.textContent=roleText(i);d.classList.toggle('off',!!setup[i].off)};upd();
   inp.oninput=()=>{setup[i].name=inp.value.trim().slice(0,8)||c.id;try{localStorage.setItem('jb_names',JSON.stringify(setup.map(s=>s.name)))}catch(e){}refreshPads()};
-  tg.onclick=()=>{setup[i].ai=!setup[i].ai;upd();refreshPads()};r.appendChild(d)})}
+  tg.onclick=()=>{let nx=setup[i].off?'play':setup[i].ai?'off':'ai';const humans=setup.filter((s,j)=>j!==i&&!s.off&&!s.ai).length;if(nx!=='play'&&humans===0)nx='play';setup[i].off=nx==='off';setup[i].ai=nx==='ai';upd();saveRoles();refreshPads()};
+  d.querySelector('.up').onclick=()=>file.click();
+  file.onchange=()=>{const f=file.files&&file.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(im.width,im.height),cvs=document.createElement('canvas');cvs.width=cvs.height=96;cvs.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,96,96);loadAv(i,cvs.toDataURL('image/jpeg',.82));saveAv();buildRoster();refreshPads()};im.src=rd.result};rd.readAsDataURL(f)};
+  const rm=d.querySelector('.rm');if(rm)rm.onclick=()=>{loadAv(i,null);saveAv();buildRoster();refreshPads()};
+  r.appendChild(d)})}
 const padBtn=[];
 function buildPads(){const pads=$('pads');pads.innerHTML='';
  CH.forEach((c,i)=>{const d=document.createElement('div');d.className='pad';d.style.setProperty('--c',c.color);padBtn[i]={};
-  d.innerHTML=`<div class="hd"><span>${c.emoji}</span><span class="nm"></span><small>${c.hint}</small></div><div class="bt"><button data-k="l" aria-label="Left">◀</button><button data-k="r" aria-label="Right">▶</button><button data-k="j" aria-label="Jump">JUMP</button></div><div class="buddy">🤖 Buddy is playing</div>`;
+  d.innerHTML=`<div class="hd"><span class="ico">${c.emoji}</span><span class="nm"></span><small>${c.hint}</small></div><div class="bt"><button data-k="l" aria-label="Left">◀</button><button data-k="r" aria-label="Right">▶</button><button data-k="j" aria-label="Jump">JUMP</button></div><div class="buddy">🤖 Buddy is playing</div>`;
   d.querySelectorAll('button').forEach(b=>{const k=b.dataset.k;padBtn[i][k]=b;
    b.addEventListener('pointerdown',e=>{e.preventDefault();ac();try{b.setPointerCapture(e.pointerId)}catch(x){}setIn(i,k,1)});
    const up=e=>{e.preventDefault();setIn(i,k,0)};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);b.addEventListener('contextmenu',e=>e.preventDefault())});
   pads.appendChild(d)});refreshPads()}
-function refreshPads(){document.querySelectorAll('.pad').forEach((d,i)=>{d.querySelector('.nm').textContent=N(i);d.classList.toggle('isbuddy',setup[i].ai)});if(players.length)players.forEach((p,i)=>{p.ai=setup[i].ai})}
+function refreshPads(){const used=Object.values(gpOf);let vis=0;document.querySelectorAll('.pad').forEach((d,i)=>{d.querySelector('.nm').textContent=N(i)+(used.includes(i)?' 🎮':'');d.querySelector('.ico').innerHTML=setup[i].avatar?`<img class="av" src="${setup[i].avatar}" alt="">`:CH[i].emoji;d.classList.toggle('isbuddy',setup[i].ai&&!setup[i].off);d.classList.toggle('gone',!!setup[i].off);if(!setup[i].off)vis++});$('pads').style.gridTemplateColumns='repeat('+Math.max(1,vis)+',1fr)';players.forEach(p=>{p.ai=setup[p.idx].ai})}
 function setIn(i,k,v){const I=INP[i];if(k==='j'){if(v&&!I.j)I.je=1;I.j=v?1:0}else I[k]=v?1:0;const b=padBtn[i]&&padBtn[i][k];if(b)b.classList.toggle('on',!!v)}
 const KEYS={};CH.forEach((c,i)=>c.keys.forEach((k,j)=>KEYS[k]=[i,['l','r','j'][j]]));
 addEventListener('keydown',e=>{const m=KEYS[e.code];if(m){e.preventDefault();if(e.repeat)return;ac();setIn(m[0],m[1],1)}else if(e.code==='Escape'||e.code==='KeyP'){if(mode==='play')pauseGame();else if(mode==='pause')resume()}else if(e.code==='KeyH'&&mode==='play')openHelp()});
 addEventListener('keyup',e=>{const m=KEYS[e.code];if(m){e.preventDefault();setIn(m[0],m[1],0)}});
-function releaseAll(){INP.forEach((I,i)=>{['l','r','j'].forEach(k=>setIn(i,k,0))})}
+function releaseAll(){INP.forEach((I,i)=>{['l','r','j'].forEach(k=>setIn(i,k,0))});for(const k in gpSt){gpSt[k].l=gpSt[k].r=gpSt[k].j=0}}
 function openHelp(){if(mode!=='play'||LV.done)return;mode='help';releaseAll();sfx.help();
  const cd=helpCd.dad,cm=helpCd.mom;$('hDad').disabled=cd>0;$('hMom').disabled=cm>0;$('cDad').textContent=cd>0?`Ready in ${Math.ceil(cd)}s`:'';$('cMom').textContent=cm>0?`Ready in ${Math.ceil(cm)}s`:'';$('help').classList.add('show')}
 function closeHelp(){$('help').classList.remove('show');mode='play'}
@@ -672,6 +693,7 @@ $('bLevels').onclick=()=>{ac();openLevels()};
 $('bLBack').onclick=()=>{hideAll();$('title').classList.add('show');mode='title'};
 $('bHelp').onclick=()=>{ac();openHelp()};
 $('bPause').onclick=()=>{ac();pauseGame()};
+$('bMusic').onclick=()=>{musicOff=!musicOff;$('bMusic').style.opacity=musicOff?.4:1;ac()};
 $('bMute').onclick=()=>{muted=!muted;$('bMute').textContent=muted?'🔇':'🔊';if(!muted)ac()};
 $('hClose').onclick=closeHelp;
 $('hDad').onclick=()=>{closeHelp();dadRoar()};
@@ -685,7 +707,7 @@ $('wHome').onclick=goHome;
 $('wNext').onclick=()=>startLevel(li+1);
 $('wAgain').onclick=()=>startLevel(li,false);
 $('wMap').onclick=()=>openLevels();
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')pauseGame()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')pauseGame();if(AC){if(document.hidden)AC.suspend();else AC.resume()}});
 ['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
 document.addEventListener('dblclick',e=>e.preventDefault());
 
@@ -694,14 +716,33 @@ function layout(){const vh=window.innerHeight,ph=clamp(vh*.27,128,210);document.
  document.documentElement.style.setProperty('--sw',sw+'px');document.documentElement.style.setProperty('--sh',(sw*VH/VW)+'px')}
 addEventListener('resize',layout);addEventListener('orientationchange',()=>setTimeout(layout,200));
 
+/* ---------------- game controllers ---------------- */
+function gpAssign(pi){const used=Object.values(gpOf);let k=CH.findIndex((c,i)=>!setup[i].off&&!setup[i].ai&&!used.includes(i));if(k<0)k=CH.findIndex((c,i)=>!setup[i].off&&!used.includes(i));if(k<0)k=CH.findIndex((c,i)=>!setup[i].off);gpOf[pi]=k;refreshPads();toast(CH[k].emoji,'Controller '+(pi+1)+' plays '+N(k)+'! Press SELECT to switch friends.',4000)}
+function gpNext(pi){const old=gpOf[pi];let k=old;for(let n=0;n<3;n++){k=(k+1)%3;if(!setup[k].off&&!Object.keys(gpOf).some(q=>+q!==pi&&gpOf[q]===k))break}
+ if(k===old||setup[k].off)return;['l','r','j'].forEach(x=>setIn(old,x,0));gpOf[pi]=k;const st=gpSt[pi];if(st)st.l=st.r=st.j=0;refreshPads();toast(CH[k].emoji,'Controller '+(pi+1)+' now plays '+N(k)+'!',3000)}
+function padUI(){if(mode==='title')$('bStart').click();else if(mode==='dialog')$('dNext').click();else if(mode==='win')($('wNext').style.display!=='none'?$('wNext'):$('wAgain')).click();else if(mode==='pause')resume()}
+function pollPads(){const gps=navigator.getGamepads?navigator.getGamepads():[];
+ for(const g of gps){if(!g)continue;const pi=g.index,st=gpSt[pi]||(gpSt[pi]={l:0,r:0,j:0,a:0,s:0,sel:0});
+  const b=i=>g.buttons[i]&&g.buttons[i].pressed,ax=g.axes[0]||0;
+  const l=(b(14)||ax<-.45)?1:0,r=(b(15)||ax>.45)?1:0,j=(b(0)||b(1)||b(2)||b(3)||b(12))?1:0,a=b(0)?1:0,s=b(9)?1:0,sel=b(8)?1:0;
+  if(gpOf[pi]===undefined){if((g.buttons.some(x=>x.pressed)||Math.abs(ax)>.45)&&(mode==='play'||mode==='title'||mode==='dialog')){gpAssign(pi);st.a=a;st.s=s;st.sel=sel;st.j=j}continue}
+  const ci=gpOf[pi];
+  if(mode==='play'){if(l!==st.l)setIn(ci,'l',l);if(r!==st.r)setIn(ci,'r',r);if(j!==st.j)setIn(ci,'j',j);st.l=l;st.r=r;st.j=j}else st.j=j;
+  if(a&&!st.a&&mode!=='play')padUI();
+  if(s&&!st.s){if(mode==='play')pauseGame();else if(mode==='pause')resume();else if(mode==='title')$('bStart').click()}
+  if(sel&&!st.sel&&(mode==='play'||mode==='title'))gpNext(pi);
+  st.a=a;st.s=s;st.sel=sel}}
+addEventListener('gamepadconnected',e=>toast('🎮','Controller connected! Press any button to join.',3500));
+addEventListener('gamepaddisconnected',e=>{const pi=e.gamepad.index,ci=gpOf[pi];if(ci!==undefined){['l','r','j'].forEach(k=>setIn(ci,k,0));delete gpOf[pi];delete gpSt[pi];refreshPads()}});
 let last=0,hudCache='';
 function hudTick(){if(!LV)return;const t=LV.pups.length+(li===5?1:0);const s=`${S.stars}|${S.pups}|${S.team}|${S.brave}|${t}`;if(s===hudCache)return;hudCache=s;
  $('hStars').textContent='⭐ '+S.stars;$('hPups').textContent='🐶 '+S.pups+(t?'/'+t:'');$('hTeam').textContent='🤝 '+S.team;$('hBrave').textContent='💪 '+S.brave}
-function frame(ts){const dt=Math.min(.033,(ts-last)/1000||0);last=ts;
+function frame(ts){const dt=Math.min(.033,(ts-last)/1000||0);last=ts;try{pollPads()}catch(e){}
  if(mode==='play')update(dt);else{time+=dt;if(mode==='title'&&LV){cam.x=Math.max(0,Math.min(LV.cols*T-VW,160+Math.sin(time*.15)*120+time*8%600))}}
  try{render();hudTick()}catch(e){console.error(e)}
  requestAnimationFrame(frame)}
 
+['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>ac(),{passive:true}));
 buildRoster();buildPads();layout();
 LV=LEVELS[0].build();LV.bt=9;resetStats();players=mkPlayers();players.forEach((p,k)=>{p.x=300+k*70;p.y=11*T-p.h});
 window.__jb={cam,startLevel,update:dt=>update(dt),render,get S(){return S},get players(){return players},get LV(){return LV},setMode:m=>{mode=m},LEVELS};
