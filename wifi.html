@@ -62,12 +62,12 @@ button{font-family:inherit;cursor:pointer;border:0;color:inherit}
 .hb span{font-size:3em;display:block}.hb b{font-size:1.2em}.hb small{display:block;opacity:.9;margin-top:.2em}
 .hb:disabled{opacity:.5}
 .stats{display:flex;gap:.8em;justify-content:center;margin:.5em 0;font-size:1.3em;font-weight:700}
-#pads{height:var(--ph,170px);display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px}
+#pads{height:var(--ph,170px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:8px}
 .pad{position:relative;background:rgba(255,255,255,.1);border:3px solid var(--c);border-radius:18px;padding:6px 8px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .pad .hd{display:flex;align-items:center;gap:6px;color:#fff;font-weight:700;font-size:clamp(13px,2.2vh,17px);white-space:nowrap}
 .pad .hd small{opacity:.75;font-weight:500;margin-left:auto}
-.pad .bt{flex:1;display:grid;grid-template-columns:1fr 1fr 1.7fr;gap:6px;min-height:0}
-.pad button{border-radius:16px;background:var(--c);color:#fff;font-weight:700;font-size:clamp(20px,4vh,34px);box-shadow:0 5px 0 rgba(0,0,0,.35);touch-action:none;-webkit-user-select:none;user-select:none}
+.pad .bt{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.7fr);gap:6px;min-height:0}
+.pad button{border-radius:16px;background:var(--c);color:#fff;font-weight:700;font-size:clamp(13px,min(4vh,5vw),34px);padding:0;overflow:hidden;min-width:0;box-shadow:0 5px 0 rgba(0,0,0,.35);touch-action:none;-webkit-user-select:none;user-select:none}
 .pad button.on{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.35);filter:brightness(1.25)}
 .pad .buddy{position:absolute;inset:0;border-radius:15px;background:rgba(10,30,20,.78);color:#fff;display:none;align-items:center;justify-content:center;font-weight:700;text-align:center}
 .pad.isbuddy .buddy{display:flex}
@@ -697,7 +697,7 @@ function buildPads(){const pads=$('pads');pads.innerHTML='';
    b.addEventListener('pointerdown',e=>{e.preventDefault();ac();try{b.setPointerCapture(e.pointerId)}catch(x){}setIn(i,k,1)});
    const up=e=>{e.preventDefault();setIn(i,k,0)};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);b.addEventListener('contextmenu',e=>e.preventDefault())});
   pads.appendChild(d)});refreshPads()}
-function refreshPads(){const used=Object.values(gpOf),cl=NET.role==='client'&&NET.myChar!==null;let vis=0;document.querySelectorAll('.pad').forEach((d,i)=>{d.querySelector('.nm').textContent=N(i)+(used.includes(i)?' 🎮':'');d.querySelector('.ico').innerHTML=(!cl&&setup[i].avatar)?`<img class="av" src="${setup[i].avatar}" alt="">`:CH[i].emoji;const gone=cl?i!==NET.myChar:(!!setup[i].off||!!setup[i].remote);d.classList.toggle('isbuddy',!cl&&setup[i].ai&&!setup[i].off&&!setup[i].remote);d.classList.toggle('gone',gone);if(!gone)vis++});$('pads').style.gridTemplateColumns='repeat('+Math.max(1,vis)+',1fr)';if(NET.role!=='client')players.forEach(p=>{p.ai=isAI(p.idx)})}
+function refreshPads(){const used=Object.values(gpOf),cl=NET.role==='client'&&NET.myChar!==null;let vis=0;document.querySelectorAll('.pad').forEach((d,i)=>{d.querySelector('.nm').textContent=N(i)+(used.includes(i)?' 🎮':'');d.querySelector('.ico').innerHTML=(!cl&&setup[i].avatar)?`<img class="av" src="${setup[i].avatar}" alt="">`:CH[i].emoji;const gone=cl?i!==NET.myChar:(!!setup[i].off||!!setup[i].remote);d.classList.toggle('isbuddy',!cl&&setup[i].ai&&!setup[i].off&&!setup[i].remote);d.classList.toggle('gone',gone);if(!gone)vis++});$('pads').style.gridTemplateColumns='repeat('+Math.max(1,vis)+',minmax(0,1fr))';if(NET.role!=='client')players.forEach(p=>{p.ai=isAI(p.idx)})}
 function setIn(i,k,v){const I=INP[i];if(k==='j'){if(v&&!I.j)I.je=1;I.j=v?1:0}else I[k]=v?1:0;const b=padBtn[i]&&padBtn[i][k];if(b)b.classList.toggle('on',!!v);if(NET.role==='client'&&i===NET.myChar)netSendIn()}
 const KEYS={};CH.forEach((c,i)=>c.keys.forEach((k,j)=>KEYS[k]=[i,['l','r','j'][j]]));
 const CKEYS={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'j',KeyW:'j',Space:'j'};
@@ -831,7 +831,7 @@ function joinRoom(code,name){if(typeof Peer==='undefined'){nmsg('Online play cou
  const fail=t=>{if(ok)return;const d=log.join(' › ');leaveRoom(true);nmsg(t+'  Details: ['+d+']')};
  NET.timer=setTimeout(()=>fail(NET_MODE==='lan'?'Could not connect. Are you on the same Wi‑Fi as the host? Is the code right?':'Could not connect. Check the code. On mobile data the host may need a relay (TURN) server.'),35000);
  peer.on('open',()=>{dbg('server ok');const c=peer.connect(PEER_PREFIX+code,{reliable:true,serialization:'json'});NET.conn=c;dbg('asking host');
-  setTimeout(()=>{const pc=c.peerConnection;if(pc)pc.addEventListener('iceconnectionstatechange',()=>dbg('link '+pc.iceConnectionState))},60);
+  setTimeout(()=>{const pc=c.peerConnection;if(pc)pc.addEventListener('iceconnectionstatechange',()=>{dbg('link '+pc.iceConnectionState);const st=pc.iceConnectionState;if(!ok&&(st==='failed'||st==='disconnected'))setTimeout(()=>fail('The two devices found each other, but their networks blocked the direct link. Try both devices on the same normal Wi‑Fi (not guest Wi‑Fi), or set up a relay (TURN) server.'),st==='failed'?0:5000)})},60);
   c.on('open',()=>{dbg('linked');ok=true;clearTimeout(NET.timer);hideAll();$('cl').classList.add('show');clRender(null)});
   c.on('data',clientData);c.on('close',()=>{if(NET.role==='client')hostGone()});c.on('error',()=>{})});
  peer.on('error',e=>{dbg('error '+e.type);if(e.type==='peer-unavailable')fail('Room not found. Check the code.');else if(!ok)fail('Connection problem ('+e.type+').')})}
