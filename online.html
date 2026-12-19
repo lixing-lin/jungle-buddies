@@ -144,7 +144,13 @@ const setup=CH.map(c=>({name:c.id,ai:false,off:false,remote:false,avatar:null}))
 const NET_MODE='online'; // 'lan' = same Wi-Fi, 'online' = any network
 // Optional relay servers for hard networks (mobile data, school Wi-Fi). Example:
 // {urls:'turn:your.turn.server:3478',username:'user',credential:'pass'}
-const TURN_SERVERS=[];
+const TURN_SERVERS=[
+ {urls:'stun:stun.relay.metered.ca:80'},
+ {urls:'turn:global.relay.metered.ca:80',username:'11ff8d5efbb5f301d0acab91',credential:'iQtQv8tC1j7Hrlyc'},
+ {urls:'turn:global.relay.metered.ca:80?transport=tcp',username:'11ff8d5efbb5f301d0acab91',credential:'iQtQv8tC1j7Hrlyc'},
+ {urls:'turn:global.relay.metered.ca:443',username:'11ff8d5efbb5f301d0acab91',credential:'iQtQv8tC1j7Hrlyc'},
+ {urls:'turns:global.relay.metered.ca:443?transport=tcp',username:'11ff8d5efbb5f301d0acab91',credential:'iQtQv8tC1j7Hrlyc'}
+];
 const PEER_PREFIX='jbuddies1-';
 const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}].concat(TURN_SERVERS)};
 const NET={role:'none',peer:null,conns:{},owner:[null,null,null],names:[null,null,null],ev:[],started:false,acc:0,live:false,myChar:null,conn:null,code:'',present:[true,true,true],cx:0,lobby:null,name:'',timer:0};
