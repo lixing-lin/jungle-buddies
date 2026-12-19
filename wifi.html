@@ -146,7 +146,7 @@ const NET_MODE='lan'; // 'lan' = same Wi-Fi, 'online' = any network
 // {urls:'turn:your.turn.server:3478',username:'user',credential:'pass'}
 const TURN_SERVERS=[];
 const PEER_PREFIX='jbuddies1-';
-const ICE=NET_MODE==='lan'?{iceServers:[]}:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}].concat(TURN_SERVERS)};
+const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}].concat(TURN_SERVERS)};
 const NET={role:'none',peer:null,conns:{},owner:[null,null,null],names:[null,null,null],ev:[],started:false,acc:0,live:false,myChar:null,conn:null,code:'',present:[true,true,true],cx:0,lobby:null,name:'',timer:0};
 const isAI=i=>!!(setup[i].ai||(setup[i].remote&&!NET.owner[i]));
 try{const s=JSON.parse(localStorage.getItem('jb_names')||'null');if(s)s.forEach((n,i)=>{if(n&&setup[i])setup[i].name=String(n).slice(0,8)})}catch(e){}
@@ -775,21 +775,22 @@ const r1=v=>Math.round(v*10)/10;
 function netSend(c,o){try{if(c&&c.open)c.send(o)}catch(e){}}
 function netAll(o){for(const id in NET.conns)netSend(NET.conns[id].conn,o)}
 const nmsg=t=>{$('nMsg').textContent=t};
-function roomWho(){const n=Object.keys(NET.conns).length;$('roomWho').textContent=n?n+' joined: '+CH.map((c,i)=>NET.owner[i]?N(i):null).filter(Boolean).join(', '):'Waiting for friends to join…'}
+function roomWho(){const n=Object.keys(NET.conns).length;$('roomWho').textContent=(n?n+' joined: '+CH.map((c,i)=>NET.owner[i]?N(i):null).filter(Boolean).join(', '):'Waiting for friends to join…')+(NET.tries&&!n?'  (someone tried to connect: '+NET.tries+', link: '+(NET.ice||'?')+')':'')}
 function buildRosterSoft(){if(!(document.activeElement&&document.activeElement.tagName==='INPUT'))buildRoster()}
 function openNet(code){hideAll();$('net').classList.add('show');mode='levels';nmsg('');if(code)$('nCode').value=code;
- $('netNote').textContent=NET_MODE==='lan'?'Everyone must be on the same Wi‑Fi. The internet is only used to connect; after that the devices talk straight to each other.':'Friends can be on different Wi‑Fi or mobile data. If someone can’t connect, the host may need a relay (TURN) server. See the README.'}
+ $('netNote').textContent=NET_MODE==='lan'?'Best when everyone is on the same Wi‑Fi. The internet is only used to connect; after that the devices talk straight to each other.':'Friends can be on different Wi‑Fi or mobile data. If someone can’t connect, the host may need a relay (TURN) server. See the README.'}
 /* ----- host ----- */
 function hostOpen(){if(typeof Peer==='undefined'){nmsg('Online play could not load. Check your internet and refresh the page.');return}
  if(NET.role!=='none')return;NET.role='host';tryHost(0)}
 function tryHost(n){const code=Array.from({length:5},()=>CODE_CH[Math.floor(Math.random()*CODE_CH.length)]).join('');
  const peer=new Peer(PEER_PREFIX+code,{config:ICE});NET.peer=peer;
- peer.on('open',()=>{NET.code=code;for(let i=1;i<3;i++)if(!setup[i].off&&!setup[i].ai)setup[i].remote=true;
+ NET.hostTimer=setTimeout(()=>{if(!NET.code){closeRoom();openNet();nmsg('The connection server did not answer. It is free and sometimes slow. Wait a minute and try again.')}},20000);
+ peer.on('open',()=>{clearTimeout(NET.hostTimer);NET.code=code;for(let i=1;i<3;i++)if(!setup[i].off&&!setup[i].ai)setup[i].remote=true;
   hideAll();$('title').classList.add('show');mode='title';$('roomBox').style.display='';$('roomCode').textContent=code;roomWho();buildRoster();refreshPads()});
  peer.on('connection',hostConn);
  peer.on('error',e=>{if(e.type==='unavailable-id'&&n<5){try{peer.destroy()}catch(x){}tryHost(n+1)}else{closeRoom();openNet();nmsg('Could not open a room ('+e.type+'). Check your internet.')}});
  peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}})}
-function hostConn(c){c.on('open',()=>{NET.conns[c.peer]={conn:c,ci:null};netLobby();if(NET.started)netLevel(c)});
+function hostConn(c){NET.tries=(NET.tries||0)+1;roomWho();setTimeout(()=>{const pc=c.peerConnection;if(pc)pc.addEventListener('iceconnectionstatechange',()=>{NET.ice=pc.iceConnectionState;roomWho()})},60);c.on('open',()=>{NET.tries=0;NET.conns[c.peer]={conn:c,ci:null};netLobby();if(NET.started)netLevel(c)});
  c.on('data',m=>{try{hostData(c,m)}catch(e){console.error(e)}});c.on('close',()=>hostDrop(c.peer));c.on('error',()=>hostDrop(c.peer))}
 function hostData(c,m){if(!m||typeof m!=='object')return;const rec=NET.conns[c.peer];if(!rec)return;
  if(m.t==='claim'){const ci=m.ci|0;if(ci<0||ci>2)return;
@@ -810,7 +811,7 @@ function netLobby(){if(NET.role!=='host')return;
 function netLevel(only){if(NET.role!=='host')return;const msg={t:'level',i:li,present:setup.map(q=>!q.off),names:CH.map((c,k)=>N(k))};if(only)netSend(only,msg);else netAll(msg)}
 function netHome(){if(NET.role==='host')netAll({t:'home'})}
 function closeRoom(){if(NET.role!=='host')return;netAll({t:'home'});for(const id in NET.conns){try{NET.conns[id].conn.close()}catch(e){}}
- try{NET.peer&&NET.peer.destroy()}catch(e){}NET.role='none';NET.peer=null;NET.conns={};NET.owner=[null,null,null];NET.names=[null,null,null];NET.started=false;NET.ev.length=0;
+ try{NET.peer&&NET.peer.destroy()}catch(e){}clearTimeout(NET.hostTimer);NET.code='';NET.tries=0;NET.role='none';NET.peer=null;NET.conns={};NET.owner=[null,null,null];NET.names=[null,null,null];NET.started=false;NET.ev.length=0;
  setup.forEach(q=>{q.remote=false});$('roomBox').style.display='none';buildRoster();refreshPads()}
 function netTick(dt){if(NET.role!=='host')return;if(!Object.keys(NET.conns).length){NET.ev.length=0;return}if(!NET.started||!LV)return;
  NET.acc+=dt;if(NET.acc<.045)return;NET.acc=0;const bits=a=>a.map(x=>x.got?1:0).join('');
@@ -824,14 +825,16 @@ function netTick(dt){if(NET.role!=='host')return;if(!Object.keys(NET.conns).leng
 function netSendIn(){const I=INP[NET.myChar];netSend(NET.conn,{t:'in',l:I.l,r:I.r,j:I.j,je:I.je});I.je=0}
 function joinRoom(code,name){if(typeof Peer==='undefined'){nmsg('Online play could not load. Check your internet and refresh the page.');return}
  code=String(code).toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==5){nmsg('Room codes have 5 letters or numbers.');return}
- if(NET.role!=='none')return;NET.role='client';NET.name=String(name||'').trim().slice(0,8);nmsg('Connecting…');ac();
+ if(NET.role!=='none')return;NET.role='client';NET.name=String(name||'').trim().slice(0,8);ac();
+ const log=[],t0=Date.now();const dbg=t=>{log.push(((Date.now()-t0)/1000|0)+'s '+t);if(NET.role==='client'&&!NET.live)nmsg('Connecting… ['+log.join(' › ')+']')};dbg('start');
  const peer=new Peer({config:ICE});NET.peer=peer;let ok=false;
- const fail=t=>{if(ok)return;nmsg(t);leaveRoom(true)};
- NET.timer=setTimeout(()=>fail(NET_MODE==='lan'?'Could not connect. Are you on the same Wi‑Fi as the host? Is the code right?':'Could not connect. Check the code. On mobile data the host may need a relay (TURN) server.'),15000);
- peer.on('open',()=>{const c=peer.connect(PEER_PREFIX+code,{reliable:true,serialization:'json'});NET.conn=c;
-  c.on('open',()=>{ok=true;clearTimeout(NET.timer);hideAll();$('cl').classList.add('show');clRender(null)});
+ const fail=t=>{if(ok)return;const d=log.join(' › ');leaveRoom(true);nmsg(t+'  Details: ['+d+']')};
+ NET.timer=setTimeout(()=>fail(NET_MODE==='lan'?'Could not connect. Are you on the same Wi‑Fi as the host? Is the code right?':'Could not connect. Check the code. On mobile data the host may need a relay (TURN) server.'),35000);
+ peer.on('open',()=>{dbg('server ok');const c=peer.connect(PEER_PREFIX+code,{reliable:true,serialization:'json'});NET.conn=c;dbg('asking host');
+  setTimeout(()=>{const pc=c.peerConnection;if(pc)pc.addEventListener('iceconnectionstatechange',()=>dbg('link '+pc.iceConnectionState))},60);
+  c.on('open',()=>{dbg('linked');ok=true;clearTimeout(NET.timer);hideAll();$('cl').classList.add('show');clRender(null)});
   c.on('data',clientData);c.on('close',()=>{if(NET.role==='client')hostGone()});c.on('error',()=>{})});
- peer.on('error',e=>{if(e.type==='peer-unavailable')fail('Room not found. Check the code.');else if(!ok)fail('Connection problem ('+e.type+').')})}
+ peer.on('error',e=>{dbg('error '+e.type);if(e.type==='peer-unavailable')fail('Room not found. Check the code.');else if(!ok)fail('Connection problem ('+e.type+').')})}
 function leaveRoom(keepUI){clearTimeout(NET.timer);try{NET.conn&&NET.conn.close()}catch(e){}try{NET.peer&&NET.peer.destroy()}catch(e){}
  NET.role='none';NET.peer=null;NET.conn=null;NET.live=false;NET.myChar=null;NET.names=[null,null,null];NET.present=[true,true,true];NET.lobby=null;
  ['wNext','wAgain','wMap','wHome','dNext'].forEach(id=>{$(id).style.display=''});
